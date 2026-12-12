@@ -21,4 +21,9 @@ terraform.tfvars
 
 # OS files
 .DS_Store
-Thumbs.db
+Thumbs.db.idea/
+__pycache__/
+*.pyc
+*.iml
+.ipynb_checkpoints/
+.venv/

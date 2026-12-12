@@ -1,77 +1,49 @@
-# AWS Multi-VPC Networking with Terraform
+# AWS Multi-VPC Networking with Transit Gateway (Terraform)
 
-An infrastructure-as-code learning project that defines two Amazon VPCs, EC2 instances, route tables, and AWS Transit Gateway connectivity using Terraform.
+**Infrastructure as code that connects a public VPC and a private VPC through an AWS Transit Gateway, so a private server can be reached only from inside the network.**
+
+![Terraform](https://img.shields.io/badge/Terraform-IaC-7B42BC?logo=terraform&logoColor=white)
+![AWS](https://img.shields.io/badge/AWS-VPC%20%7C%20EC2%20%7C%20Transit%20Gateway-FF9900?logo=amazonwebservices&logoColor=white)
 
 ## Architecture
 
-The intended network has two VPCs:
+```mermaid
+flowchart LR
+    Internet((Internet)) --> IGW[Internet Gateway]
+    subgraph VPC1["VPC 1 · 10.0.0.0/24"]
+        IGW --> PUB["Public subnet 10.0.0.0/25<br/>EC2 web server (Apache)"]
+    end
+    subgraph VPC2["VPC 2 · 10.1.0.0/24"]
+        PRIV["Private subnet 10.1.0.0/25<br/>EC2, no public IP"]
+    end
+    PUB <--> TGW{{AWS Transit Gateway}}
+    TGW <--> PRIV
+```
 
 | Component | Configuration |
 |---|---|
-| VPC 1 | `10.0.0.0/24` |
-| Public subnet | `10.0.0.0/25` |
-| VPC 2 | `20.0.0.0/24` |
-| Private subnet | `20.0.0.0/25` |
-| Connectivity | AWS Transit Gateway |
+| VPC 1 (public) | `10.0.0.0/24`, public subnet `10.0.0.0/25`, Internet Gateway, public route table |
+| VPC 2 (private) | `10.1.0.0/24`, private subnet `10.1.0.0/25`, no internet route |
+| Transit Gateway | One attachment per VPC, plus routes in each VPC pointing to the other VPC's CIDR |
+| Public security group | HTTP/HTTPS from anywhere; SSH only from `admin_cidr` (off by default) |
+| Private security group | SSH and ping allowed only from VPC 1's CIDR |
 
-VPC 1 contains a public EC2 instance and an Internet Gateway. VPC 2 contains an EC2 instance without a public IP address. Route tables and Transit Gateway attachments are intended to support communication between the two networks.
+## Design decisions
 
-## AWS Services and Tools
+- **No hard-coded credentials:** the AWS provider uses the standard credential chain (profile, SSO, environment variables or an IAM role).
+- **SSH is closed by default:** it opens only when you set `admin_cidr` to your own IP, for example `203.0.113.10/32`.
+- **Portable across Regions:** the Availability Zone and the latest Amazon Linux 2023 AMI are looked up when you deploy, not hard-coded.
+- **Subnets calculated from the VPC range:** `cidrsubnet()` works out each subnet, so changing a VPC's CIDR variable updates its subnet too.
+- **Private address space:** both VPCs use non-overlapping RFC 1918 ranges.
+- **Outputs for verification:** 14 outputs expose the VPC, subnet, security group, instance and Transit Gateway IDs, plus the public server's IP address.
 
-- Terraform
-- Amazon VPC
-- Amazon EC2
-- AWS Transit Gateway
-- Internet Gateway
-- Route tables and security groups
-- IAM instance profile
-- EC2 user data
+## Usage
 
-## Repository Contents
-
-```text
-.
-├── main.tf
-├── variables.tf
-├── output.tf
-├── .terraform.lock.hcl
-├── .gitignore
-└── README.md
-```
-
-## Requirements
-
-- Terraform CLI
-- AWS CLI
-- An AWS account with appropriate permissions
-- AWS credentials configured securely
-
-Never commit AWS access keys, private keys, or Terraform state containing sensitive values.
-
-## Configuration and usage
-
-The configuration now obtains AWS credentials from the standard AWS credential chain. Do **not** add access keys to Terraform variables or commit credential files. Configure credentials locally with an AWS profile, IAM Identity Center, environment variables, or an attached IAM role.
-
-Default inputs are defined in `variables.tf`:
-- `region`: `eu-west-1`
-- `first_vpc_cidr`: `10.0.0.0/24`
-- `second_vpc_cidr`: `20.0.0.0/24`
-- `admin_cidr`: `null` (public SSH ingress disabled unless you provide a trusted CIDR)
-- `instance_type`: `t3.micro`
-- `key_name`: `null` (no EC2 key pair configured by default)
-
-For example, create a local `terraform.tfvars` file (do not commit it if it contains environment-specific information):
-
-```hcl
-region     = "eu-west-1"
-admin_cidr = "YOUR_PUBLIC_IPV4/32"
-```
-
-The selected Availability Zone is discovered from the chosen Region, and the latest matching Amazon Linux 2023 x86-64 AMI is resolved dynamically.
-
-Run:
+Requirements: Terraform CLI, an AWS account and AWS credentials configured locally.
 
 ```bash
+git clone https://github.com/Slimjoey56/aws-terraform-transit-gateway-vpc.git
+cd aws-terraform-transit-gateway-vpc
 terraform init
 terraform fmt -check
 terraform validate
@@ -79,28 +51,46 @@ terraform plan
 terraform apply
 ```
 
-Review the plan carefully before applying it. AWS resources, including Transit Gateway and EC2, may incur charges.
+Optional `terraform.tfvars` (don't commit it):
 
-To delete the provisioned resources:
+```hcl
+region     = "eu-west-1"
+admin_cidr = "YOUR_PUBLIC_IPV4/32"
+```
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `region` | `eu-west-1` | AWS Region for all resources |
+| `first_vpc_cidr` | `10.0.0.0/24` | Public VPC range |
+| `second_vpc_cidr` | `10.1.0.0/24` | Private VPC range |
+| `admin_cidr` | `null` | Trusted IP for SSH; `null` disables SSH |
+| `instance_type` | `t3.micro` | EC2 instance size |
+| `key_name` | `null` | Optional EC2 key pair (Session Manager is preferred) |
+
+**Test the connection:** log in to the public instance and `ping` the private instance's private IP (shown in the EC2 console). The traffic goes through the Transit Gateway.
+
+**Clean up:** Transit Gateway attachments are billed by the hour, so destroy the stack when you're done:
 
 ```bash
 terraform destroy
 ```
 
-## Security Considerations
+## Project structure
 
-- Restrict inbound SSH to trusted addresses or use AWS Systems Manager.
-- Apply least-privilege IAM permissions.
-- Protect Terraform state.
-- Review security group rules before deployment.
-- Use environment-specific variables rather than hard-coded credentials.
+```text
+.
+├── main.tf          # VPCs, subnets, routing, security groups, EC2, Transit Gateway
+├── variables.tf     # input variables with defaults
+├── output.tf        # resource IDs and public IP
+└── .terraform.lock.hcl
+```
 
-## Limitations
+## Limitations and next steps
 
-This repository is an educational infrastructure example, not a production-ready network design. Deployment success, connectivity, and security have not been independently verified as part of this documentation update.
+- The private VPC has no internet path, so the private instance's start-up script can't download packages. Adding a NAT gateway or VPC endpoints would fix this.
+- Next steps: split the code into reusable `vpc` and `transit-gateway` modules, keep state remotely in S3 with locking, add Session Manager access through an instance profile, and run `terraform validate` and `tflint` in GitHub Actions.
 
 ## Author
 
-Jehosaphat Brobbey Impiani  
-AWS Certified Solutions Architect – Associate  
-[GitHub](https://github.com/Slimjoey56)
+**Jehosaphat Brobbey Impiani**: AWS Certified Solutions Architect – Associate
+[GitHub](https://github.com/Slimjoey56) · [LinkedIn](https://www.linkedin.com/in/jehosaphat-brobbey-impiani-9797b8252/)

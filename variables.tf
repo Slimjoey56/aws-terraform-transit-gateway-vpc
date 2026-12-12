@@ -13,7 +13,7 @@ variable "first_vpc_cidr" {
 variable "second_vpc_cidr" {
   description = "CIDR block for the private VPC."
   type        = string
-  default     = "20.0.0.0/24"
+  default     = "10.1.0.0/24"
 }
 
 variable "admin_cidr" {

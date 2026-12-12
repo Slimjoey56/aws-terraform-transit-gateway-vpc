@@ -78,7 +78,7 @@ resource "aws_route_table_association" "public_subnet_association" {
 }
 
 resource "aws_security_group" "ec2sg" {
-  name        = "whiz_sg"
+  name        = "public-ec2-sg"
   description = "Public web server; SSH is restricted to the configured admin CIDR."
   vpc_id      = aws_vpc.first_vpc.id
 
@@ -116,7 +116,7 @@ resource "aws_security_group" "ec2sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = { Name = "whiz_sg" }
+  tags = { Name = "public-ec2-sg" }
 }
 
 resource "aws_instance" "first_vpc_ec2" {
@@ -132,7 +132,7 @@ resource "aws_instance" "first_vpc_ec2" {
     dnf update -y
     dnf install -y httpd
     systemctl enable --now httpd
-    echo '<html><h1>Welcome to Whizlabs Public Server</h1></html>' > /var/www/html/index.html
+    echo '<html><h1>Hello from the public VPC (10.0.0.0/24)</h1></html>' > /var/www/html/index.html
   EOF
 
   tags = { Name = "First_VPC_EC2" }
@@ -153,8 +153,8 @@ resource "aws_subnet" "private_subnet_second_vpc" {
 }
 
 resource "aws_security_group" "privateec2sg" {
-  name        = "whiz_sg2"
-  description = "Private server; SSH allowed only from the first VPC CIDR."
+  name        = "private-ec2-sg"
+  description = "Private server; SSH and ping allowed only from the first VPC CIDR."
   vpc_id      = aws_vpc.second_vpc.id
 
   ingress {
@@ -165,6 +165,14 @@ resource "aws_security_group" "privateec2sg" {
     cidr_blocks = [var.first_vpc_cidr]
   }
 
+  ingress {
+    description = "ICMP (ping) from the connected first VPC only"
+    from_port   = -1
+    to_port     = -1
+    protocol    = "icmp"
+    cidr_blocks = [var.first_vpc_cidr]
+  }
+
   egress {
     from_port   = 0
     to_port     = 0
@@ -172,7 +180,7 @@ resource "aws_security_group" "privateec2sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
-  tags = { Name = "whiz_sg2" }
+  tags = { Name = "private-ec2-sg" }
 }
 
 resource "aws_instance" "second_vpc_ec2" {
@@ -188,7 +196,7 @@ resource "aws_instance" "second_vpc_ec2" {
     dnf update -y
     dnf install -y httpd
     systemctl enable --now httpd
-    echo '<html><h1>Welcome to Whizlabs Private Server</h1></html>' > /var/www/html/index.html
+    echo '<html><h1>Hello from the private VPC</h1></html>' > /var/www/html/index.html
   EOF
 
   tags = { Name = "Second_VPC_EC2" }
