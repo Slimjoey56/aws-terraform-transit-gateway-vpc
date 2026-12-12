@@ -81,3 +81,9 @@ output "transit_gateway_attachment_second_vpc_id" {
   description = "The ID of the Transit Gateway attachment for the Second VPC"
   value       = aws_ec2_transit_gateway_vpc_attachment.second_vpc_tga.id
 }
+
+# Output the Private EC2 Instance Private IP (used to test connectivity from VPC 1)
+output "private_ec2_instance_private_ip" {
+  description = "Private IP of the private EC2 instance; ping it from the public instance to test the Transit Gateway"
+  value       = aws_instance.second_vpc_ec2.private_ip
+}

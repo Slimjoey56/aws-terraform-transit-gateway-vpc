@@ -1,0 +1,6 @@
+# Copy to terraform.tfvars and adjust. terraform.tfvars is git-ignored.
+region       = "eu-west-1"
+project_name = "tgw-demo"
+
+# Your public IP with /32, to allow SSH to the public instance.
+# admin_cidr = "203.0.113.10/32"
